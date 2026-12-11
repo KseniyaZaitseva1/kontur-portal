@@ -14,6 +14,9 @@ services:
     environment:
       PORTAL_HOST: 0.0.0.0
       PORTAL_PORT: "8775"
+      # Для облачного запуска: доверие заголовкам прокси и список допустимых адресов.
+      PORTAL_TRUST_PROXY: "${PORTAL_TRUST_PROXY:-0}"
+      PORTAL_ALLOWED_HOSTS: "${PORTAL_ALLOWED_HOSTS:-}"
       # Используется только при создании новой базы. Существующая база
       # в ./runtime монтируется ниже, и пароль из неё не меняется.
       PORTAL_INIT_PASSWORD: "${PORTAL_INIT_PASSWORD:-training-pass-2026}"

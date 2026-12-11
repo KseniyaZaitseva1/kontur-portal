@@ -284,7 +284,7 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get("Host", "")
         proto = self.headers.get("X-Forwarded-Proto", "").split(",")[0].strip()
         if proto not in ("http", "https"):
-            proto = "https" if self.server.trust_proxy else "http"
+            proto = "http"
         return f"{proto}://{host}"
 
     def check_host(self):
