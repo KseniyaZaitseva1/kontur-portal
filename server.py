@@ -246,6 +246,10 @@ class PortalServer(ThreadingHTTPServer):
         super().__init__(address, Handler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
         self.authority = f"127.0.0.1:{self.server_port}"
+        # За обратным прокси (облачная платформа) публичный адрес заранее неизвестен,
+        # поэтому проверки строятся по фактическому Host запроса.
+        self.trust_proxy = os.environ.get("PORTAL_TRUST_PROXY", "") == "1"
+        self.allowed_hosts = {h.strip().lower() for h in os.environ.get("PORTAL_ALLOWED_HOSTS", "").split(",") if h.strip()}
         # Constant fake verification prevents a cheap username-existence shortcut.
         self.fake_salt = secrets.token_bytes(16)
         self.fake_hash = password_hash(secrets.token_urlsafe(24), self.fake_salt)
@@ -276,12 +280,27 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 
+    def request_origin(self):
+        host = self.headers.get("Host", "")
+        proto = self.headers.get("X-Forwarded-Proto", "").split(",")[0].strip()
+        if proto not in ("http", "https"):
+            proto = "https" if self.server.trust_proxy else "http"
+        return f"{proto}://{host}"
+
     def check_host(self):
-        if self.headers.get("Host") != self.server.authority:
+        host = self.headers.get("Host", "")
+        if self.server.trust_proxy:
+            if not host:
+                raise ApiError(403, "Нужен заголовок Host.")
+            if self.server.allowed_hosts and host.lower() not in self.server.allowed_hosts:
+                raise ApiError(403, "Этот адрес не разрешён для портала.")
+            return
+        if host != self.server.authority:
             raise ApiError(403, "Откройте портал по адресу 127.0.0.1, указанному при запуске.")
 
     def json_body(self):
-        if self.headers.get("Origin") != self.server.origin:
+        expected = self.request_origin() if self.server.trust_proxy else self.server.origin
+        if self.headers.get("Origin") != expected:
             raise ApiError(403, "Запрос разрешён только со страницы этого портала.")
         if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
             raise ApiError(415, "Нужен запрос в формате JSON.")
@@ -332,7 +351,8 @@ class Handler(BaseHTTPRequestHandler):
         token = secrets.token_urlsafe(32)
         con.execute("INSERT INTO sessions VALUES(?,?,?)",
                     (hashlib.sha256(token.encode()).hexdigest(), row["id"], now + SESSION_SECONDS))
-        return f"portal_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_SECONDS}"
+        secure = "; Secure" if (self.server.trust_proxy and self.request_origin().startswith("https://")) else ""
+        return f"portal_session={token}; HttpOnly; SameSite=Strict; Path=/{secure}; Max-Age={SESSION_SECONDS}"
 
     def limit(self, name, maximum):
         now, bucket = int(time.time()), f"{name}:{self.client_address[0]}"
@@ -674,7 +694,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser(description="Локальная серверная основа клиентского портала")
-    parser.add_argument("--port", type=int, default=int(os.environ.get("PORTAL_PORT", "8775")))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORTAL_PORT") or os.environ.get("PORT") or "8775"))
     parser.add_argument("--data-dir", type=Path, default=Path(__file__).resolve().parent/"runtime")
     args = parser.parse_args()
     if not 1024 <= args.port <= 65535:
@@ -703,7 +723,7 @@ def main():
         # Существующая база: добавляем новые таблицы, не теряя данные.
         with connect(db) as con:
             migrate(con)
-    host = os.environ.get("PORTAL_HOST", "127.0.0.1")
+    host = os.environ.get("PORTAL_HOST") or ("0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
     try:
         server = PortalServer((host, args.port), db, Path(__file__).resolve().parent/"web")
     except OSError:
