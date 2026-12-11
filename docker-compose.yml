@@ -10,7 +10,8 @@ services:
     build: .
     container_name: kontur-portal
     ports:
-      - "127.0.0.1:8775:8775"
+      # Локально слушаем только 127.0.0.1; на сервере PORTAL_BIND=0.0.0.0.
+      - "${PORTAL_BIND:-127.0.0.1}:8775:8775"
     environment:
       PORTAL_HOST: 0.0.0.0
       PORTAL_PORT: "8775"
