@@ -1,0 +1,22 @@
+# Локальный запуск портала в контейнере.
+#
+# Порт публикуется как 127.0.0.1:8775, а не просто 8775: сервер проверяет
+# заголовок Host и пускает только запросы к 127.0.0.1:8775. При другом
+# адресе или порте портал ответит 403.
+name: kontur-portal
+
+services:
+  portal:
+    build: .
+    container_name: kontur-portal
+    ports:
+      - "127.0.0.1:8775:8775"
+    environment:
+      PORTAL_HOST: 0.0.0.0
+      PORTAL_PORT: "8775"
+      # Используется только при создании новой базы. Существующая база
+      # в ./runtime монтируется ниже, и пароль из неё не меняется.
+      PORTAL_INIT_PASSWORD: "${PORTAL_INIT_PASSWORD:-training-pass-2026}"
+    volumes:
+      - ./runtime:/app/runtime
+    restart: unless-stopped

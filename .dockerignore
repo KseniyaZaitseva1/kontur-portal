@@ -1,0 +1,17 @@
+# Всё, что не нужно внутри образа.
+DockerDesktopInstaller.exe
+*.exe
+*.msi
+*.log
+*.ps1
+*.mjs
+.srv-out.txt
+.probe*.txt
+.deploy-args.json
+.build-args.json
+.app-args.json
+runtime/
+site-kontur/
+dsh-mcp-tatnet/
+__pycache__/
+.git/
